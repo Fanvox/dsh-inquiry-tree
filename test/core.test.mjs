@@ -13,6 +13,7 @@ import {
   normalizeQuestion,
   parseOptions,
   plainAnswer,
+  splitFencedCode,
 } from "../lib/core.js";
 import { InquiryStore } from "../lib/store.js";
 import { InquiryService } from "../lib/service.js";
@@ -40,6 +41,21 @@ test("opening a term demotes that marker but keeps the others", () => {
   const answer = "⟦核聚变⟧和⟦核裂变⟧不同。";
   assert.equal(demoteTerm(answer, "核聚变"), "核聚变和⟦核裂变⟧不同。");
   assert.deepEqual(extractTerms(demoteTerm(answer, "核聚变")), ["核裂变"]);
+});
+
+test("fenced code blocks survive normalisation and stay out of term parsing", () => {
+  const raw =
+    "看代码：\n\n```python\n# __name__ 保持不变\nprint(\"⟦不是术语⟧\")\n```\n\n其中的⟦函数⟧会解释 $x^2$。";
+  const answer = normalizeAnswer(raw);
+  assert.equal(answer.includes("```python\n# __name__ 保持不变\nprint(\"不是术语\")\n```"), true);
+  assert.deepEqual(extractTerms(answer), ["函数"]);
+  const parts = splitFencedCode(answer);
+  assert.equal(parts.length, 3);
+  assert.equal(parts[1].type, "code");
+  assert.equal(parts[1].lang, "python");
+  assert.equal(parts[1].value.includes("print(\"不是术语\")"), true);
+  assert.equal(parts[2].value.includes("$x^2$"), true);
+  assert.equal(plainAnswer(answer).includes("⟦"), false);
 });
 
 test("option parsing accepts JSON, fenced JSON, wrappers and line lists", () => {
@@ -140,6 +156,69 @@ test("store persists branches and rebuilds ancestry", () => {
   }
 });
 
+test("store archives, restores, and deletes branches and trees", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "inquiry-tree-test-"));
+  const file = path.join(dir, "store.json");
+  try {
+    const store = new InquiryStore(file);
+    const tree = store.createTree("黑洞是什么？", "黑洞是⟦时空弯曲⟧形成的。");
+    const first = store.addChild(tree.id, tree.rootId, {
+      term: "时空弯曲",
+      questions: ["是什么？"],
+      question: "是什么？",
+      answer: "第一支。",
+    });
+    const grandchild = store.addChild(tree.id, first.child.id, {
+      term: "质量",
+      questions: ["质量是什么？"],
+      question: "质量是什么？",
+      answer: "第二层。",
+    });
+    const second = store.addChild(tree.id, tree.rootId, {
+      term: "事件视界",
+      questions: ["视界是什么？"],
+      question: "视界是什么？",
+      answer: "另一支。",
+    });
+    const summary = (id) => store.snapshot(tree.id).trees.find((item) => item.id === id);
+    assert.equal(summary(tree.id).nodeCount, 4);
+
+    const archived = store.archiveNode(tree.id, first.child.id);
+    assert.equal(archived.tree.nodes[first.child.id].archivedAt > 0, true);
+    assert.equal(archived.tree.currentNodeId, second.child.id);
+    assert.equal(summary(tree.id).nodeCount, 2);
+    assert.equal(store.selectTree(tree.id).id, tree.id);
+
+    const restored = store.restoreNode(tree.id, first.child.id);
+    assert.equal(restored.tree.nodes[first.child.id].archivedAt, undefined);
+    assert.equal(restored.tree.currentNodeId, first.child.id);
+    assert.equal(summary(tree.id).nodeCount, 4);
+
+    const deleted = store.deleteNode(tree.id, first.child.id);
+    assert.equal(deleted.tree.nodes[first.child.id], undefined);
+    assert.equal(deleted.tree.nodes[grandchild.child.id], undefined);
+    assert.ok(deleted.tree.nodes[second.child.id]);
+    assert.equal(deleted.tree.currentNodeId, tree.rootId);
+    assert.equal(summary(tree.id).nodeCount, 2);
+
+    const another = store.createTree("第二棵树", "另一段回答。");
+    const archivedTree = store.archiveTree(another.id);
+    assert.equal(archivedTree.tree.id, tree.id);
+    assert.equal(archivedTree.trees.find((item) => item.id === another.id).archived, true);
+    assert.equal(store.selectTree(another.id), null);
+    const restoredTree = store.restoreTree(another.id);
+    assert.equal(restoredTree.tree.id, another.id);
+    assert.equal(restoredTree.trees.find((item) => item.id === another.id).archived, false);
+    const afterDelete = store.deleteTree(another.id);
+    assert.equal(afterDelete.tree.id, tree.id);
+    assert.equal(afterDelete.trees.length, 1);
+    store.save();
+    assert.equal(new InquiryStore(file).getTree(tree.id).nodes[first.child.id], undefined);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 class FakeEngine {
   constructor() {
     this.rootCalls = 0;
@@ -235,6 +314,46 @@ test("service accepts a list of custom questions for one follow-up node", async 
       "坍缩和宇宙大爆炸有关吗？",
       "观测能直接看到坍缩吗？",
     ]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("service rejects edits under archived branches and supports restore and delete", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "inquiry-tree-test-"));
+  const file = path.join(dir, "store.json");
+  try {
+    const store = new InquiryStore(file);
+    const engine = new FakeEngine();
+    const service = new InquiryService({ store, engine });
+    const created = await service.create("黑洞是什么？");
+    const rootId = created.tree.rootId;
+    await service.options({ treeId: created.tree.id, nodeId: rootId, term: "恒星坍缩" });
+    const expanded = await service.expand({
+      treeId: created.tree.id,
+      nodeId: rootId,
+      term: "恒星坍缩",
+      selected: ["恒星坍缩是什么？"],
+    });
+    await service.archiveNode({ treeId: created.tree.id, nodeId: expanded.childId });
+    const blocked = await service
+      .expand({
+        treeId: created.tree.id,
+        nodeId: expanded.childId,
+        term: "质量",
+        selected: [],
+        custom: "质量是什么？",
+      })
+      .catch((error) => error);
+    assert.equal(blocked.code, "NODE_ARCHIVED");
+    const archived = service.state().trees.find((item) => item.id === created.tree.id);
+    assert.equal(archived.nodeCount, 1);
+    const restored = await service.restoreNode({ treeId: created.tree.id, nodeId: expanded.childId });
+    assert.equal(restored.tree.nodes[expanded.childId].archivedAt, undefined);
+    assert.equal(service.state().trees.find((item) => item.id === created.tree.id).nodeCount, 2);
+    const removed = await service.deleteNode({ treeId: created.tree.id, nodeId: expanded.childId });
+    assert.equal(Object.keys(removed.tree.nodes).length, 1);
+    assert.equal(removed.tree.currentNodeId, rootId);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -17,3 +17,15 @@ source are recorded in [`vendor/katex/VERSION.json`](vendor/katex/VERSION.json).
 
 The bundled set contains the KaTeX stylesheet, the browser script, the ESM build
 used by the tests, and the twenty WOFF2 fonts referenced by the stylesheet.
+
+## highlight.js
+
+- **Version:** 11.13.0
+- **Project:** <https://highlightjs.org/>
+- **Source:** the npm package archive `@highlightjs/cdn-assets-11.13.0.tgz`
+- **License:** BSD-3-Clause — © 2006–2026 Josh Goebel and other contributors
+
+The common browser build is bundled as `vendor/highlight/highlight.min.js`; its
+original license is kept at [`vendor/highlight/LICENSE`](vendor/highlight/LICENSE).
+The version and source are recorded in
+[`vendor/highlight/VERSION.json`](vendor/highlight/VERSION.json).

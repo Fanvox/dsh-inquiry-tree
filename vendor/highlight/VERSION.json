@@ -1,0 +1,10 @@
+{
+  "name": "highlight.js",
+  "version": "11.13.0",
+  "license": "BSD-3-Clause",
+  "source": "npm package @highlightjs/cdn-assets 11.13.0 (package/highlight.min.js and package/LICENSE)",
+  "files": [
+    "highlight.min.js",
+    "LICENSE"
+  ]
+}

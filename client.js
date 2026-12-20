@@ -15,6 +15,7 @@ window.__ModuleLoader__.load({
     const MAX_FOLLOWUPS = 6;
     const MARKER = /⟦([^⟦⟧\r\n]{1,48})⟧/g;
     const KATEX_BASE = "/api/inquiry-tree-assets/katex/dist";
+    const HIGHLIGHT_BASE = "/api/inquiry-tree-assets/highlight";
 
     let katexLoadPromise = null;
     function loadKatex() {
@@ -45,6 +46,37 @@ window.__ModuleLoader__.load({
         return null;
       });
       return katexLoadPromise;
+    }
+
+    let highlightLoadPromise = null;
+    function loadHighlight() {
+      const existing = globalThis.hljs;
+      if (existing && typeof existing.highlight === "function") {
+        return Promise.resolve(existing);
+      }
+      if (highlightLoadPromise) return highlightLoadPromise;
+      const attempt = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = `${HIGHLIGHT_BASE}/highlight.min.js`;
+        script.async = true;
+        script.dataset.inquiryHighlightScript = "true";
+        script.onload = () => {
+          const hljs = globalThis.hljs;
+          if (hljs && typeof hljs.highlight === "function") resolve(hljs);
+          else reject(new Error("Highlight.js loaded but highlight is unavailable"));
+        };
+        script.onerror = () => {
+          script.remove();
+          reject(new Error("Highlight.js script could not be loaded"));
+        };
+        document.head.appendChild(script);
+      });
+      highlightLoadPromise = attempt.catch((error) => {
+        console.warn("[inquiry-tree] Highlight.js could not be loaded; code blocks stay plain.", error);
+        highlightLoadPromise = null;
+        return null;
+      });
+      return highlightLoadPromise;
     }
 
     const zh = {
@@ -140,8 +172,8 @@ window.__ModuleLoader__.load({
       themeButton: "颜色主题",
       themeEyebrow: "外观",
       themeTitle: "选择颜色主题",
-      themeSub: "只改变追问树的配色，自动适配 DSH 的明暗模式。",
-      themeSaved: "选择会保存在这台设备上。",
+      themeSub: "只改变追问树与入口的配色，以及追问树的明暗；不会改动 DSH 的其他区域。",
+      themeSaved: "颜色、明暗和代码高亮选择保存在这台设备上。",
       closeThemes: "关闭颜色主题",
       themeClassic: "经典",
       themeOcean: "海洋",
@@ -150,6 +182,43 @@ window.__ModuleLoader__.load({
       themeAmber: "琥珀",
       themeRose: "玫瑰",
       themeViolet: "紫罗兰",
+      appearanceLabel: "明暗模式",
+      modeAuto: "跟随 DSH",
+      modeLight: "浅色",
+      modeDark: "深色",
+      codeHighlightLabel: "代码块语法高亮",
+      codeHighlightHint: "只给带语言标记的代码块按语言着色；关闭后代码仍会正常显示，只是不着色。",
+      on: "开",
+      off: "关",
+      codeLabel: "代码",
+      organizeButton: "整理与归档",
+      organizeTitle: "整理与归档",
+      organizeSub: "把暂时不看的内容收起来，或者删除不再需要的树和分支。归档可以恢复；删除无法撤销。",
+      currentTreeLabel: "当前这棵树",
+      archiveTree: "归档这棵树",
+      deleteTree: "删除这棵树…",
+      archivedTitle: "已归档",
+      archivedTreesLabel: "已归档的树",
+      archivedBranchesLabel: "这棵树里已归档的分支",
+      archivedEmpty: "还没有归档的树或分支。",
+      archiveNote: "归档只是从探索轨迹里收起，数据仍在本机；删除会永久移除。主对话不会受影响。",
+      restore: "恢复",
+      deleteAction: "删除…",
+      manageBranch: "管理分支",
+      branchManageTitle: "管理这一支",
+      branchManageSub: "归档后会从探索轨迹和回答下的分支列表里收起，可随时恢复。删除会永久移除这一支及其所有子分支。",
+      archiveBranch: "归档这一支",
+      deleteBranch: "删除这一支…",
+      deleteBranchTitle: "删除这一支？",
+      deleteTreeTitle: "删除这棵树？",
+      deleteBranchBody: "将永久删除这一支及其所有子分支，无法恢复。主对话不受影响。",
+      deleteTreeBody: "将永久删除整棵树以及其中的所有分支，无法恢复。主对话不受影响。",
+      deleteBranchConfirm: "永久删除这一支",
+      deleteTreeConfirm: "永久删除整棵树",
+      closeDialog: "关闭",
+      working: "处理中…",
+      errNodeArchived: "这个回答已经归档，请先恢复后再继续。",
+      errRootProtected: "根问题不能单独归档或删除，请使用整棵树的整理操作。",
       termAriaBefore: "追问术语：",
       dialogAria: "追问树",
     };
@@ -247,8 +316,8 @@ window.__ModuleLoader__.load({
       themeButton: "Color theme",
       themeEyebrow: "Appearance",
       themeTitle: "Choose a color theme",
-      themeSub: "Changes only Inquiry Tree's palette and adapts to DSH's light or dark mode.",
-      themeSaved: "Your choice is saved on this device.",
+      themeSub: "Changes the palette of Inquiry Tree and its launchers, plus this panel's light/dark mode. The rest of DSH stays unchanged.",
+      themeSaved: "Color, light/dark, and code-highlight choices are saved on this device.",
       closeThemes: "Close color themes",
       themeClassic: "Classic",
       themeOcean: "Ocean",
@@ -257,6 +326,43 @@ window.__ModuleLoader__.load({
       themeAmber: "Amber",
       themeRose: "Rose",
       themeViolet: "Violet",
+      appearanceLabel: "Light / dark",
+      modeAuto: "Follow DSH",
+      modeLight: "Light",
+      modeDark: "Dark",
+      codeHighlightLabel: "Code block syntax colors",
+      codeHighlightHint: "Colors fenced code blocks that name a language. Turning it off still shows the code, just without colors.",
+      on: "On",
+      off: "Off",
+      codeLabel: "Code",
+      organizeButton: "Organize & archive",
+      organizeTitle: "Organize & archive",
+      organizeSub: "Put aside branches you are done with, or delete trees and branches you no longer need. Archiving is reversible; deleting is not.",
+      currentTreeLabel: "Current tree",
+      archiveTree: "Archive this tree",
+      deleteTree: "Delete this tree…",
+      archivedTitle: "Archived",
+      archivedTreesLabel: "Archived trees",
+      archivedBranchesLabel: "Archived branches in this tree",
+      archivedEmpty: "No archived trees or branches yet.",
+      archiveNote: "Archiving only hides an item from the exploration map; the data stays on this device. Deleting removes it permanently. The main conversation is never affected.",
+      restore: "Restore",
+      deleteAction: "Delete…",
+      manageBranch: "Manage branch",
+      branchManageTitle: "Manage this branch",
+      branchManageSub: "Archiving hides this branch from the exploration map and the branch list below the answer, and can be undone. Deleting removes this branch and all of its descendants permanently.",
+      archiveBranch: "Archive this branch",
+      deleteBranch: "Delete this branch…",
+      deleteBranchTitle: "Delete this branch?",
+      deleteTreeTitle: "Delete this tree?",
+      deleteBranchBody: "This permanently removes this branch and every branch beneath it. This cannot be undone. The main conversation is unaffected.",
+      deleteTreeBody: "This permanently removes the whole tree and every branch in it. This cannot be undone. The main conversation is unaffected.",
+      deleteBranchConfirm: "Delete branch permanently",
+      deleteTreeConfirm: "Delete tree permanently",
+      closeDialog: "Close",
+      working: "Working…",
+      errNodeArchived: "This answer is archived. Restore it before continuing.",
+      errRootProtected: "The root question cannot be archived or deleted on its own. Organize the whole tree instead.",
       termAriaBefore: "Follow up on term: ",
       dialogAria: "Inquiry tree",
     };
@@ -295,9 +401,12 @@ window.__ModuleLoader__.load({
       METHOD_NOT_ALLOWED: "errMethod",
       BODY_TOO_LARGE: "errBodyTooLarge",
       INVALID_JSON: "errInvalidRequest",
+      NODE_ARCHIVED: "errNodeArchived",
+      ROOT_NODE_PROTECTED: "errRootProtected",
     };
 
     const THEME_STORAGE_KEY = "inquiry-tree.color-theme";
+    const THEME_MODE_STORAGE_KEY = "inquiry-tree.color-mode";
     const THEME_PRESETS = [
       { id: "classic", accent: null, swatchA: "#6b7280", swatchB: "#cbd5e1", labelKey: "themeClassic" },
       { id: "ocean", accent: "#3b82f6", swatchA: "#3b82f6", swatchB: "#bfdbfe", labelKey: "themeOcean" },
@@ -307,6 +416,41 @@ window.__ModuleLoader__.load({
       { id: "rose", accent: "#d5527a", swatchA: "#d5527a", swatchB: "#fbcfe8", labelKey: "themeRose" },
       { id: "violet", accent: "#8b5cf6", swatchA: "#8b5cf6", swatchB: "#ddd6fe", labelKey: "themeViolet" },
     ];
+    const THEME_MODE_OPTIONS = [
+      { id: "auto", labelKey: "modeAuto" },
+      { id: "light", labelKey: "modeLight" },
+      { id: "dark", labelKey: "modeDark" },
+    ];
+    // DSH's built-in alias tokens, kept locally so a single Inquiry Tree
+    // panel can switch its own light/dark appearance without changing DSH.
+    const THEME_MODE_TOKENS = {
+      light: {
+        bgBase: "#ffffff",
+        bgLayer1: "#ffffff",
+        bgLayer2: "#ffffff",
+        bgOverlay: "#e9ecf2",
+        borderL1: "rgba(0, 0, 0, 0.04)",
+        borderL2: "rgba(0, 0, 0, 0.1)",
+        labelPrimary: "#0f1115",
+        labelSecondary: "#61666b",
+        stateError: "#ec1313",
+        stateIdle: "#d4d4d4",
+        brandPrimary: "#0f1115",
+      },
+      dark: {
+        bgBase: "#151517",
+        bgLayer1: "#232324",
+        bgLayer2: "#2c2c2e",
+        bgOverlay: "#61666b",
+        borderL1: "rgba(255, 255, 255, 0.06)",
+        borderL2: "rgba(255, 255, 255, 0.12)",
+        labelPrimary: "#f5f7fa",
+        labelSecondary: "#cfd3d6",
+        stateError: "#f25a5a",
+        stateIdle: "#545557",
+        brandPrimary: "#f5f7fa",
+      },
+    };
 
     function readStoredThemeId() {
       try {
@@ -318,8 +462,38 @@ window.__ModuleLoader__.load({
       return "classic";
     }
 
+    function readStoredModeId() {
+      try {
+        const stored = window.localStorage.getItem(THEME_MODE_STORAGE_KEY);
+        if (THEME_MODE_OPTIONS.some((mode) => mode.id === stored)) return stored;
+      } catch {
+        // Private/storage-restricted contexts follow DSH.
+      }
+      return "auto";
+    }
+
     let selectedThemeId = readStoredThemeId();
+    let selectedModeId = readStoredModeId();
+    const CODE_HIGHLIGHT_STORAGE_KEY = "inquiry-tree.code-highlight";
+    function readStoredCodeHighlight() {
+      try {
+        return window.localStorage.getItem(CODE_HIGHLIGHT_STORAGE_KEY) !== "off";
+      } catch {
+        return true;
+      }
+    }
+    let codeHighlightEnabled = readStoredCodeHighlight();
     const themeListeners = new Set();
+    function notifyThemeListeners() {
+      for (const listener of [...themeListeners]) {
+        try {
+          listener();
+        } catch {
+          // A stale subscriber must not block switching appearance.
+        }
+      }
+    }
+
     function chooseThemeId(nextId) {
       if (!THEME_PRESETS.some((theme) => theme.id === nextId) || nextId === selectedThemeId) {
         return;
@@ -330,19 +504,43 @@ window.__ModuleLoader__.load({
       } catch {
         // The live choice still applies for this session.
       }
-      for (const listener of [...themeListeners]) {
-        try {
-          listener();
-        } catch {
-          // A stale subscriber must not block switching theme.
-        }
+      notifyThemeListeners();
+    }
+
+    function chooseModeId(nextId) {
+      if (!THEME_MODE_OPTIONS.some((mode) => mode.id === nextId) || nextId === selectedModeId) {
+        return;
       }
+      selectedModeId = nextId;
+      try {
+        window.localStorage.setItem(THEME_MODE_STORAGE_KEY, nextId);
+      } catch {
+        // The live choice still applies for this session.
+      }
+      notifyThemeListeners();
+    }
+
+    function chooseCodeHighlight(enabled) {
+      if (typeof enabled !== "boolean" || enabled === codeHighlightEnabled) return;
+      codeHighlightEnabled = enabled;
+      try {
+        window.localStorage.setItem(CODE_HIGHLIGHT_STORAGE_KEY, enabled ? "on" : "off");
+      } catch {
+        // The live choice still applies for this session.
+      }
+      notifyThemeListeners();
     }
 
     function useInquiryTheme() {
       const [themeId, setThemeId] = useState(selectedThemeId);
+      const [modeId, setModeId] = useState(selectedModeId);
+      const [highlightEnabled, setHighlightEnabled] = useState(codeHighlightEnabled);
       useEffect(() => {
-        const listener = () => setThemeId(selectedThemeId);
+        const listener = () => {
+          setThemeId(selectedThemeId);
+          setModeId(selectedModeId);
+          setHighlightEnabled(codeHighlightEnabled);
+        };
         themeListeners.add(listener);
         listener();
         return () => themeListeners.delete(listener);
@@ -350,42 +548,78 @@ window.__ModuleLoader__.load({
       return [
         THEME_PRESETS.find((theme) => theme.id === themeId) ?? THEME_PRESETS[0],
         chooseThemeId,
+        modeId,
+        chooseModeId,
+        highlightEnabled,
+        chooseCodeHighlight,
       ];
     }
 
-    // Capture the host's base tokens on the outer wrapper, then let the inner
-    // panel override only the aliases it uses. The palette therefore follows
-    // DSH's light/dark mode instead of hard-coding a dark or light surface.
-    function themeScopeStyle(theme) {
-      if (!theme?.accent) return undefined;
+    // Capture the base tokens on the outer wrapper, then let the inner panel
+    // override only the aliases it uses. In "auto" the bases are DSH's own
+    // tokens; a forced mode swaps in DSH's built-in light/dark alias values
+    // only for this panel, so the rest of DSH does not change.
+    function themeScopeStyle(theme, mode) {
+      const forced = mode === "light" || mode === "dark" ? THEME_MODE_TOKENS[mode] : null;
+      if (!theme?.accent && !forced) return undefined;
       return {
-        "--inq-accent": theme.accent,
-        "--inq-orig-bg-base": "var(--dsw-alias-bg-base)",
-        "--inq-orig-bg-layer-1": "var(--dsw-alias-bg-layer-1)",
-        "--inq-orig-bg-layer-2": "var(--dsw-alias-bg-layer-2)",
-        "--inq-orig-bg-overlay": "var(--dsw-alias-bg-overlay)",
-        "--inq-orig-border-l1": "var(--dsw-alias-border-l1)",
-        "--inq-orig-border-l2": "var(--dsw-alias-border-l2)",
+        ...(theme?.accent ? { "--inq-accent": theme.accent } : {}),
+        "--inq-orig-bg-base": forced ? forced.bgBase : "var(--dsw-alias-bg-base)",
+        "--inq-orig-bg-layer-1": forced ? forced.bgLayer1 : "var(--dsw-alias-bg-layer-1)",
+        "--inq-orig-bg-layer-2": forced ? forced.bgLayer2 : "var(--dsw-alias-bg-layer-2)",
+        "--inq-orig-bg-overlay": forced ? forced.bgOverlay : "var(--dsw-alias-bg-overlay)",
+        "--inq-orig-border-l1": forced ? forced.borderL1 : "var(--dsw-alias-border-l1)",
+        "--inq-orig-border-l2": forced ? forced.borderL2 : "var(--dsw-alias-border-l2)",
       };
     }
 
-    function panelThemeStyle(theme) {
-      if (!theme?.accent) return undefined;
+    function panelThemeStyle(theme, mode) {
+      const forced = mode === "light" || mode === "dark" ? THEME_MODE_TOKENS[mode] : null;
+      if (!theme?.accent && !forced) return undefined;
+      const style = {};
+      if (forced) {
+        style.colorScheme = mode;
+        style["--dsw-alias-label-primary"] = forced.labelPrimary;
+        style["--dsw-alias-label-secondary"] = forced.labelSecondary;
+        style["--dsw-alias-state-error-primary"] = forced.stateError;
+        style["--dsw-alias-state-idle-primary"] = forced.stateIdle;
+      }
+      if (theme?.accent) {
+        style["--dsw-alias-brand-primary"] =
+          "color-mix(in srgb, var(--inq-accent) 58%, var(--dsw-alias-label-primary))";
+        style["--dsw-alias-bg-base"] =
+          "color-mix(in srgb, var(--inq-accent) 8%, var(--inq-orig-bg-base))";
+        style["--dsw-alias-bg-layer-1"] =
+          "color-mix(in srgb, var(--inq-accent) 9%, var(--inq-orig-bg-layer-1))";
+        style["--dsw-alias-bg-layer-2"] =
+          "color-mix(in srgb, var(--inq-accent) 12%, var(--inq-orig-bg-layer-2))";
+        style["--dsw-alias-bg-overlay"] =
+          "color-mix(in srgb, var(--inq-accent) 9%, var(--inq-orig-bg-overlay))";
+        style["--dsw-alias-border-l1"] =
+          "color-mix(in srgb, var(--inq-accent) 24%, var(--inq-orig-border-l1))";
+        style["--dsw-alias-border-l2"] =
+          "color-mix(in srgb, var(--inq-accent) 38%, var(--inq-orig-border-l2))";
+      } else if (forced) {
+        style["--dsw-alias-brand-primary"] = forced.brandPrimary;
+        style["--dsw-alias-bg-base"] = forced.bgBase;
+        style["--dsw-alias-bg-layer-1"] = forced.bgLayer1;
+        style["--dsw-alias-bg-layer-2"] = forced.bgLayer2;
+        style["--dsw-alias-bg-overlay"] = forced.bgOverlay;
+        style["--dsw-alias-border-l1"] = forced.borderL1;
+        style["--dsw-alias-border-l2"] = forced.borderL2;
+      }
+      return style;
+    }
+
+    function launcherModeStyle(mode) {
+      const forced = mode === "light" || mode === "dark" ? THEME_MODE_TOKENS[mode] : null;
+      if (!forced) return undefined;
       return {
-        "--dsw-alias-brand-primary":
-          "color-mix(in srgb, var(--inq-accent) 58%, var(--dsw-alias-label-primary))",
-        "--dsw-alias-bg-base":
-          "color-mix(in srgb, var(--inq-accent) 8%, var(--inq-orig-bg-base))",
-        "--dsw-alias-bg-layer-1":
-          "color-mix(in srgb, var(--inq-accent) 9%, var(--inq-orig-bg-layer-1))",
-        "--dsw-alias-bg-layer-2":
-          "color-mix(in srgb, var(--inq-accent) 12%, var(--inq-orig-bg-layer-2))",
-        "--dsw-alias-bg-overlay":
-          "color-mix(in srgb, var(--inq-accent) 9%, var(--inq-orig-bg-overlay))",
-        "--dsw-alias-border-l1":
-          "color-mix(in srgb, var(--inq-accent) 24%, var(--inq-orig-border-l1))",
-        "--dsw-alias-border-l2":
-          "color-mix(in srgb, var(--inq-accent) 38%, var(--inq-orig-border-l2))",
+        "--dsw-alias-bg-layer-1": forced.bgLayer1,
+        "--dsw-alias-border-l1": forced.borderL1,
+        "--dsw-alias-label-primary": forced.labelPrimary,
+        "--dsw-alias-label-secondary": forced.labelSecondary,
+        "--dsw-alias-brand-primary": forced.brandPrimary,
       };
     }
 
@@ -481,6 +715,76 @@ window.__ModuleLoader__.load({
       return tokens;
     }
 
+    // Fenced code stays opaque to term and TeX parsing. The same fence format
+    // is preserved by the Host-side normaliser before the answer is stored.
+    function splitFencedCode(answer) {
+      const lines = String(answer ?? "").replace(/\r\n?/g, "\n").split("\n");
+      const parts = [];
+      let prose = [];
+      let code = null;
+      const pushProse = () => {
+        if (prose.length) {
+          parts.push({ type: "text", value: prose.join("\n") });
+          prose = [];
+        }
+      };
+      for (const line of lines) {
+        if (!code) {
+          const open = /^ {0,3}```[ \t]*([^\s`]*)[ \t]*$/.exec(line);
+          if (open) {
+            pushProse();
+            const rawLang = (open[1] ?? "").toLowerCase();
+            const lang = /^[a-z0-9_+#.-]{1,24}$/.test(rawLang) ? rawLang : "";
+            code = { opening: line, lang, lines: [] };
+          } else {
+            prose.push(line);
+          }
+        } else if (/^ {0,3}```[ \t]*$/.test(line)) {
+          parts.push({ type: "code", lang: code.lang, value: code.lines.join("\n") });
+          code = null;
+        } else {
+          code.lines.push(line);
+        }
+      }
+      if (code) prose.push(code.opening, ...code.lines);
+      pushProse();
+      return parts;
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? "").replace(
+        /[&<>"']/g,
+        (character) =>
+          ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character],
+      );
+    }
+
+    function renderCodeBlockHtml(hljs, rawCode, lang, enabled) {
+      const code = String(rawCode ?? "").replace(/[⟦⟧]/g, "");
+      const plain = escapeHtml(code);
+      if (!enabled || !hljs) return { html: plain, highlighted: false, language: lang };
+      try {
+        if (lang && hljs.getLanguage?.(lang)) {
+          return {
+            html: hljs.highlight(code, { language: lang, ignoreIllegals: true }).value,
+            highlighted: true,
+            language: lang,
+          };
+        }
+        if (!lang) {
+          const result = hljs.highlightAuto(code);
+          return {
+            html: result.value ?? plain,
+            highlighted: Boolean(result.language),
+            language: result.language ?? "",
+          };
+        }
+      } catch {
+        // Plain escaped text is always a safe fallback for malformed code or unknown languages.
+      }
+      return { html: plain, highlighted: false, language: lang };
+    }
+
     // Split ordinary answer text into prose and LaTeX. Both the usual
     // $...$/$$...$$ forms and the LaTeX \(...\)/\[...\] forms are accepted.
     const MATH_PATTERN =
@@ -537,8 +841,48 @@ window.__ModuleLoader__.load({
     function nodeChildren(tree, nodeId) {
       if (!tree?.nodes) return [];
       return Object.values(tree.nodes)
-        .filter((node) => node.parentId === nodeId)
+        .filter((node) => node.parentId === nodeId && !node.archivedAt)
         .sort((a, b) => a.createdAt - b.createdAt);
+    }
+
+    function isNodeArchived(tree, nodeId) {
+      const seen = new Set();
+      let node = tree?.nodes?.[nodeId];
+      while (node && !seen.has(node.id)) {
+        if (node.archivedAt) return true;
+        seen.add(node.id);
+        node = node.parentId ? tree.nodes[node.parentId] : null;
+      }
+      return false;
+    }
+
+    function visibleNodeCount(tree) {
+      if (!tree?.nodes) return 0;
+      return Object.values(tree.nodes).filter((node) => !isNodeArchived(tree, node.id)).length;
+    }
+
+    function archivedBranchNodes(tree) {
+      if (!tree?.nodes) return [];
+      return Object.values(tree.nodes)
+        .filter((node) => node.archivedAt && !isNodeArchived(tree, node.parentId))
+        .sort((a, b) => (b.archivedAt ?? 0) - (a.archivedAt ?? 0));
+    }
+
+    function subtreeNodeCount(tree, nodeId) {
+      if (!tree?.nodes?.[nodeId]) return 0;
+      let count = 0;
+      const pending = [nodeId];
+      const seen = new Set();
+      while (pending.length) {
+        const id = pending.pop();
+        if (seen.has(id) || !tree.nodes[id]) continue;
+        seen.add(id);
+        count += 1;
+        for (const node of Object.values(tree.nodes)) {
+          if (node.parentId === id) pending.push(node.id);
+        }
+      }
+      return count;
     }
 
     function pathTo(tree, nodeId) {
@@ -638,6 +982,13 @@ window.__ModuleLoader__.load({
             h("circle", { key: "dot4", cx: 9.4, cy: 15.2, r: 1.15, fill: "currentColor", stroke: "none" }),
           ];
           break;
+        case "more":
+          children = [
+            h("circle", { key: "a", cx: 5, cy: 12, r: 1.6, fill: "currentColor", stroke: "none" }),
+            h("circle", { key: "b", cx: 12, cy: 12, r: 1.6, fill: "currentColor", stroke: "none" }),
+            h("circle", { key: "c", cx: 19, cy: 12, r: 1.6, fill: "currentColor", stroke: "none" }),
+          ];
+          break;
         default:
           children = [h("circle", { key: "dot", cx: 12, cy: 12, r: 3, fill: "currentColor" })];
       }
@@ -680,46 +1031,95 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function TermAnswer({ answer, t, disabled, katex, onTermClick }) {
+    function TermAnswer({ answer, t, disabled, katex, hljs, codeHighlight, onTermClick }) {
       const tr = makeTranslator(t);
       const parts = useMemo(() => {
         const output = [];
         let termCount = 0;
-        for (const token of tokenizeAnswer(answer || "")) {
-          if (token.type === "term") {
+        for (const block of splitFencedCode(answer || "")) {
+          if (block.type === "code") {
+            const rendered = renderCodeBlockHtml(hljs, block.value, block.lang, codeHighlight);
             output.push({
-              type: "term",
-              key: `term-${termCount}`,
-              value: token.value,
+              type: "code",
+              key: `code-${output.length}`,
+              lang: block.lang,
+              language: rendered.language,
+              highlighted: rendered.highlighted,
+              html: rendered.html,
             });
-            termCount += 1;
             continue;
           }
-          for (const piece of splitMathText(token.value)) {
-            if (piece.type === "math") {
+          for (const token of tokenizeAnswer(block.value)) {
+            if (token.type === "term") {
               output.push({
-                type: "math",
-                key: `math-${output.length}`,
-                value: piece.value,
-                display: piece.display,
-                html: renderMathHtml(katex, piece),
+                type: "term",
+                key: `term-${termCount}`,
+                value: token.value,
               });
-            } else {
-              output.push({
-                type: "text",
-                key: `text-${output.length}`,
-                value: piece.value,
-              });
+              termCount += 1;
+              continue;
+            }
+            for (const piece of splitMathText(token.value)) {
+              if (piece.type === "math") {
+                output.push({
+                  type: "math",
+                  key: `math-${output.length}`,
+                  value: piece.value,
+                  display: piece.display,
+                  html: renderMathHtml(katex, piece),
+                });
+              } else {
+                output.push({
+                  type: "text",
+                  key: `text-${output.length}`,
+                  value: piece.value,
+                });
+              }
             }
           }
         }
-        return output;
-      }, [answer, katex]);
+        for (let index = 0; index < output.length; index += 1) {
+          if (output[index].type !== "code") continue;
+          const previous = output[index - 1];
+          const next = output[index + 1];
+          if (previous?.type === "text") previous.value = previous.value.replace(/[ \t]*\n+$/, "");
+          if (next?.type === "text") next.value = next.value.replace(/^\n+[ \t]*/, "");
+        }
+        return output.filter((part) => part.type !== "text" || part.value.length > 0);
+      }, [answer, katex, hljs, codeHighlight]);
 
       return h(
         "div",
         { className: "inq-answer", "aria-label": tr("answerLabel") },
         parts.map((part) => {
+          if (part.type === "code") {
+            return h(
+              "div",
+              {
+                key: part.key,
+                className: "inq-code-block",
+                "data-inquiry-code": part.lang || "auto",
+                "data-inquiry-code-highlighted": part.highlighted ? "true" : "false",
+              },
+              h(
+                "div",
+                { className: "inq-code-head" },
+                h(
+                  "span",
+                  { className: "inq-code-lang" },
+                  part.lang || part.language || tr("codeLabel"),
+                ),
+              ),
+              h(
+                "pre",
+                { className: "inq-code-pre" },
+                h("code", {
+                  className: `hljs${part.lang ? ` language-${part.lang}` : ""}`,
+                  dangerouslySetInnerHTML: { __html: part.html },
+                }),
+              ),
+            );
+          }
           if (part.type === "term") {
             return h(
               "button",
@@ -764,7 +1164,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function TreeBranch({ tree, nodeId, selectedId, t, disabled, onSelect }) {
+    function TreeBranch({ tree, nodeId, selectedId, t, disabled, onSelect, onManage }) {
       const node = tree.nodes[nodeId];
       if (!node) return null;
       const children = nodeChildren(tree, nodeId);
@@ -780,23 +1180,46 @@ window.__ModuleLoader__.load({
         "li",
         { className: "inq-tree-li" },
         h(
-          "button",
-          {
-            type: "button",
-            className: `inq-tree-node${active ? " inq-tree-node-active" : ""}`,
-            title: node.question,
-            "aria-current": active ? "true" : undefined,
-            disabled: disabled || undefined,
-            "data-inquiry-node": nodeId,
-            onClick: () => onSelect(nodeId),
-          },
-          h("span", { className: "inq-node-dot", "aria-hidden": true }),
+          "div",
+          { className: "inq-tree-row" },
           h(
-            "span",
-            { className: "inq-node-text" },
-            h("span", { className: "inq-node-kicker" }, kicker),
-            h("span", { className: "inq-node-title" }, label),
+            "button",
+            {
+              type: "button",
+              className: `inq-tree-node${active ? " inq-tree-node-active" : ""}`,
+              title: node.question,
+              "aria-current": active ? "true" : undefined,
+              disabled: disabled || undefined,
+              "data-inquiry-node": nodeId,
+              onClick: () => onSelect(nodeId),
+            },
+            h("span", { className: "inq-node-dot", "aria-hidden": true }),
+            h(
+              "span",
+              { className: "inq-node-text" },
+              h("span", { className: "inq-node-kicker" }, kicker),
+              h("span", { className: "inq-node-title" }, label),
+            ),
           ),
+          node.parentId
+            ? h(
+                "button",
+                {
+                  type: "button",
+                  className: "inq-node-more",
+                  title: `${t("manageBranch")} · ${node.term ?? ""}`,
+                  "aria-label": `${t("manageBranch")} · ${node.term ?? ""}`,
+                  "aria-haspopup": "dialog",
+                  disabled: disabled || undefined,
+                  "data-inquiry-node-manage": nodeId,
+                  onClick: (event) => {
+                    event.stopPropagation();
+                    onManage(nodeId);
+                  },
+                },
+                h(Icon, { name: "more", size: 16 }),
+              )
+            : null,
         ),
         children.length
           ? h(
@@ -811,6 +1234,7 @@ window.__ModuleLoader__.load({
                   t,
                   disabled,
                   onSelect,
+                  onManage,
                 }),
               ),
             )
@@ -1108,7 +1532,8 @@ window.__ModuleLoader__.load({
 
     function InquiryPanel({ t: slotT }) {
       const tr = makeTranslator(slotT);
-      const [activeTheme, chooseTheme] = useInquiryTheme();
+      const [activeTheme, chooseTheme, activeMode, chooseMode, codeHighlightOn, chooseCodeHighlight] =
+        useInquiryTheme();
       const alive = useRef(true);
       const inputRef = useRef(null);
       const readerRef = useRef(null);
@@ -1129,7 +1554,11 @@ window.__ModuleLoader__.load({
       const [actionError, setActionError] = useState(null);
       const [pendingQuestion, setPendingQuestion] = useState(null);
       const [katex, setKatex] = useState(null);
+      const [hljs, setHljs] = useState(null);
       const [themePickerOpen, setThemePickerOpen] = useState(false);
+      const [organizeOpen, setOrganizeOpen] = useState(false);
+      const [branchManageId, setBranchManageId] = useState(null);
+      const [deleteTarget, setDeleteTarget] = useState(null);
 
       const loadInitial = async () => {
         setLoadError(null);
@@ -1170,16 +1599,43 @@ window.__ModuleLoader__.load({
       }, []);
 
       useEffect(() => {
+        let cancelled = false;
+        if (codeHighlightOn) {
+          void loadHighlight().then((loaded) => {
+            if (!cancelled && loaded) setHljs(loaded);
+          });
+        }
+        return () => {
+          cancelled = true;
+        };
+      }, [codeHighlightOn]);
+
+      useEffect(() => {
         const onKeyDown = (event) => {
           if (event.key !== "Escape" || event.defaultPrevented) return;
-          if (themePickerOpen) {
-            event.preventDefault();
-            setThemePickerOpen(false);
-            return;
-          }
           if (busy) {
             event.preventDefault();
             cancelActiveWork();
+            return;
+          }
+          if (deleteTarget) {
+            event.preventDefault();
+            setDeleteTarget(null);
+            return;
+          }
+          if (branchManageId) {
+            event.preventDefault();
+            setBranchManageId(null);
+            return;
+          }
+          if (organizeOpen) {
+            event.preventDefault();
+            setOrganizeOpen(false);
+            return;
+          }
+          if (themePickerOpen) {
+            event.preventDefault();
+            setThemePickerOpen(false);
             return;
           }
           if (composer) {
@@ -1189,7 +1645,7 @@ window.__ModuleLoader__.load({
         };
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
-      }, [composer, busy, themePickerOpen]);
+      }, [composer, busy, themePickerOpen, organizeOpen, branchManageId, deleteTarget]);
 
       useEffect(() => {
         if (!themePickerOpen) return undefined;
@@ -1356,6 +1812,78 @@ window.__ModuleLoader__.load({
         }
       }
 
+      async function runTreeAction(action, treeId) {
+        if (busy) return false;
+        const previousTreeId = state.tree?.id ?? null;
+        const { id, signal } = beginRequest();
+        setBusy("manage");
+        setActionError(null);
+        setComposer(null);
+        try {
+          const data = await api(`/${action}`, { treeId }, signal);
+          if (!alive.current || !isCurrentRequest(id)) return false;
+          setState({
+            loading: false,
+            trees: data.trees ?? state.trees,
+            tree: data.tree ?? null,
+          });
+          const nextTree = data.tree ?? null;
+          if (
+            !nextTree ||
+            nextTree.id !== previousTreeId ||
+            !nextTree.nodes?.[selectedId] ||
+            isNodeArchived(nextTree, selectedId)
+          ) {
+            setSelectedId(nextTree?.currentNodeId ?? nextTree?.rootId ?? null);
+          }
+          setDraftNew(false);
+          setDraftQuestion("");
+          setPendingQuestion(null);
+          return true;
+        } catch (error) {
+          if (alive.current && isCurrentRequest(id)) setActionError(humanError(error, tr));
+          return false;
+        } finally {
+          if (alive.current && isCurrentRequest(id)) {
+            finishRequest(id);
+            setBusy(null);
+          }
+        }
+      }
+
+      async function runNodeAction(action, nodeId, parentId) {
+        if (busy || !state.tree) return false;
+        const { id, signal } = beginRequest();
+        setBusy("manage");
+        setActionError(null);
+        setComposer(null);
+        try {
+          const data = await api(`/${action}`, { treeId: state.tree.id, nodeId }, signal);
+          if (!alive.current || !isCurrentRequest(id)) return false;
+          const nextTree = data.tree ?? state.tree;
+          setState({ loading: false, trees: data.trees ?? state.trees, tree: nextTree });
+          if (action === "restore-node") {
+            setSelectedId(nodeId);
+          } else if (
+            !selectedId ||
+            !nextTree?.nodes?.[selectedId] ||
+            isNodeArchived(nextTree, selectedId)
+          ) {
+            setSelectedId(parentId ?? nextTree?.currentNodeId ?? nextTree?.rootId ?? null);
+          }
+          setPendingQuestion(null);
+          return true;
+        } catch (error) {
+          if (alive.current && isCurrentRequest(id)) setActionError(humanError(error, tr));
+          return false;
+        } finally {
+          if (alive.current && isCurrentRequest(id)) {
+            finishRequest(id);
+            setBusy(null);
+          }
+        }
+      }
+
       async function handleTermClick(nodeId, term) {
         if (busy || !state.tree) return;
         const { id, signal } = beginRequest();
@@ -1500,6 +2028,15 @@ window.__ModuleLoader__.load({
 
       const hasTree = Boolean(state.tree);
       const tree = state.tree;
+      const activeTrees = (state.trees ?? []).filter((item) => !item.archived);
+      const archivedTrees = (state.trees ?? []).filter((item) => item.archived);
+      const archivedBranches = tree ? archivedBranchNodes(tree) : [];
+      const archivedCount = archivedTrees.length + archivedBranches.length;
+      const visibleCount = tree ? visibleNodeCount(tree) : 0;
+      const branchManageNode =
+        branchManageId && tree?.nodes?.[branchManageId] && !isNodeArchived(tree, branchManageId)
+          ? tree.nodes[branchManageId]
+          : null;
       const showOnboarding = !state.loading && !loadError && (draftNew || !hasTree);
       const currentNode =
         tree?.nodes?.[selectedId] ??
@@ -1735,6 +2272,8 @@ window.__ModuleLoader__.load({
               t: slotT,
               disabled: busy !== null,
               katex,
+              hljs,
+              codeHighlight: codeHighlightOn,
               onTermClick: (term) => void handleTermClick(currentNode.id, term),
             }),
             h(
@@ -1835,7 +2374,7 @@ window.__ModuleLoader__.load({
         h(
           "div",
           { className: "inq-header-actions" },
-          state.trees && state.trees.length > 0
+          activeTrees.length > 0
             ? h(
                 "select",
                 {
@@ -1849,7 +2388,7 @@ window.__ModuleLoader__.load({
                 draftNew || !state.tree
                   ? h("option", { value: "" }, tr("draftNewPlaceholder"))
                   : null,
-                state.trees.map((item) =>
+                activeTrees.map((item) =>
                   h(
                     "option",
                     { key: item.id, value: item.id },
@@ -1875,6 +2414,33 @@ window.__ModuleLoader__.load({
           h(
             "button",
             {
+              type: "button",
+              className: "inq-icon-btn inq-organize-trigger",
+              title: tr("organizeButton"),
+              "aria-label": tr("organizeButton"),
+              "aria-haspopup": "dialog",
+              "data-inquiry-organize-button": "",
+              disabled: busy !== null || state.loading || draftNew,
+              onClick: () => {
+                setThemePickerOpen(false);
+                setBranchManageId(null);
+                setDeleteTarget(null);
+                setActionError(null);
+                setOrganizeOpen(true);
+              },
+            },
+            h(Icon, { name: "more", size: 17 }),
+            archivedCount > 0
+              ? h(
+                  "span",
+                  { className: "inq-count-badge", "aria-hidden": true },
+                  archivedCount > 9 ? "9+" : String(archivedCount),
+                )
+              : null,
+          ),
+          h(
+            "button",
+            {
               ref: themeButtonRef,
               type: "button",
               className: "inq-icon-btn inq-theme-trigger",
@@ -1884,7 +2450,12 @@ window.__ModuleLoader__.load({
               "aria-expanded": themePickerOpen,
               "data-active": activeTheme.accent ? "true" : undefined,
               "data-inquiry-theme-button": "",
-              onClick: () => setThemePickerOpen((open) => !open),
+              onClick: () => {
+                setOrganizeOpen(false);
+                setBranchManageId(null);
+                setDeleteTarget(null);
+                setThemePickerOpen((open) => !open);
+              },
             },
             h(Icon, { name: "palette", size: 16 }),
           ),
@@ -1914,6 +2485,14 @@ window.__ModuleLoader__.load({
                   t: slotT,
                   disabled: busy !== null,
                   onSelect: selectNode,
+                  onManage: (nodeId) => {
+                    if (busy) return;
+                    setThemePickerOpen(false);
+                    setOrganizeOpen(false);
+                    setDeleteTarget(null);
+                    setActionError(null);
+                    setBranchManageId(nodeId);
+                  },
                 }),
               ),
             ),
@@ -1921,11 +2500,22 @@ window.__ModuleLoader__.load({
               "div",
               { className: "inq-side-foot" },
               h(Icon, { name: "branch", size: 13 }),
-              `${Object.keys(tree.nodes).length} ${
-                Object.keys(tree.nodes).length === 1
-                  ? tr("nodeUnit")
-                  : tr("nodesUnit")
-              }`,
+              `${visibleCount} ${visibleCount === 1 ? tr("nodeUnit") : tr("nodesUnit")}`,
+              archivedBranches.length > 0
+                ? h(
+                    "button",
+                    {
+                      type: "button",
+                      className: "inq-side-archived",
+                      disabled: busy !== null,
+                      onClick: () => {
+                        setActionError(null);
+                        setOrganizeOpen(true);
+                      },
+                    },
+                    `${tr("archivedTitle")} ${archivedBranches.length}`,
+                  )
+                : null,
             ),
           )
         : null;
@@ -1964,6 +2554,65 @@ window.__ModuleLoader__.load({
             h("p", { className: "inq-theme-sub" }, tr("themeSub")),
             h(
               "div",
+              { className: "inq-appearance-block" },
+              h("div", { className: "inq-appearance-label" }, tr("appearanceLabel")),
+              h(
+                "div",
+                {
+                  className: "inq-mode-switch",
+                  role: "group",
+                  "aria-label": tr("appearanceLabel"),
+                },
+                THEME_MODE_OPTIONS.map((mode) =>
+                  h(
+                    "button",
+                    {
+                      key: mode.id,
+                      type: "button",
+                      className: "inq-mode-option",
+                      "aria-pressed": activeMode === mode.id,
+                      "data-inq-mode-option": mode.id,
+                      onClick: () => chooseMode(mode.id),
+                    },
+                    tr(mode.labelKey),
+                  ),
+                ),
+              ),
+            ),
+            h(
+              "div",
+              { className: "inq-appearance-block inq-highlight-row" },
+              h(
+                "div",
+                { className: "inq-highlight-copy" },
+                h("div", { className: "inq-appearance-label" }, tr("codeHighlightLabel")),
+                h("div", { className: "inq-appearance-hint" }, tr("codeHighlightHint")),
+              ),
+              h(
+                "button",
+                {
+                  type: "button",
+                  role: "switch",
+                  "aria-checked": codeHighlightOn,
+                  "aria-label": tr("codeHighlightLabel"),
+                  className: "inq-switch",
+                  "data-inq-code-highlight-toggle": "",
+                  onClick: () => chooseCodeHighlight(!codeHighlightOn),
+                },
+                h(
+                  "span",
+                  { className: "inq-switch-track", "aria-hidden": true },
+                  h("span", { className: "inq-switch-thumb" }),
+                ),
+                h(
+                  "span",
+                  { className: "inq-switch-state" },
+                  codeHighlightOn ? tr("on") : tr("off"),
+                ),
+              ),
+            ),
+            h(
+              "div",
               {
                 className: "inq-theme-grid",
                 role: "radiogroup",
@@ -1999,6 +2648,422 @@ window.__ModuleLoader__.load({
           )
         : null;
 
+      const dialogError = actionError ? h(ErrorLine, { t: slotT }, actionError) : null;
+      const closeDialogButton = (onClick) =>
+        h(
+          "button",
+          {
+            type: "button",
+            className: "inq-icon-btn",
+            title: tr("closeDialog"),
+            "aria-label": tr("closeDialog"),
+            onClick,
+          },
+          h(Icon, { name: "x", size: 14 }),
+        );
+
+      const branchDialog = branchManageNode
+        ? h(
+            "div",
+            {
+              className: "inq-overlay",
+              "data-inquiry-branch-dialog": "",
+              onMouseDown: (event) => {
+                if (event.target === event.currentTarget && !busy) setBranchManageId(null);
+              },
+            },
+            h(
+              "div",
+              {
+                className: "inq-dialog",
+                role: "dialog",
+                "aria-modal": "true",
+                "aria-label": tr("branchManageTitle"),
+              },
+              h(
+                "div",
+                { className: "inq-dialog-head" },
+                h("h2", { className: "inq-dialog-title" }, tr("branchManageTitle")),
+                closeDialogButton(() => {
+                  if (!busy) setBranchManageId(null);
+                }),
+              ),
+              h(
+                "p",
+                { className: "inq-dialog-target" },
+                h("strong", null, branchManageNode.term),
+                " · ",
+                branchManageNode.question,
+              ),
+              h("p", { className: "inq-dialog-sub" }, tr("branchManageSub")),
+              dialogError,
+              h(
+                "div",
+                { className: "inq-dialog-actions" },
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "inq-btn",
+                    disabled: busy !== null,
+                    onClick: async () => {
+                      const ok = await runNodeAction(
+                        "archive-node",
+                        branchManageNode.id,
+                        branchManageNode.parentId,
+                      );
+                      if (ok) setBranchManageId(null);
+                    },
+                  },
+                  busy === "manage" ? tr("working") : tr("archiveBranch"),
+                ),
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "inq-btn inq-btn-danger",
+                    disabled: busy !== null,
+                    onClick: () => {
+                      setActionError(null);
+                      setDeleteTarget({
+                        kind: "node",
+                        treeId: tree.id,
+                        nodeId: branchManageNode.id,
+                        parentId: branchManageNode.parentId,
+                        label: branchManageNode.question,
+                        count: subtreeNodeCount(tree, branchManageNode.id),
+                      });
+                    },
+                  },
+                  tr("deleteBranch"),
+                ),
+              ),
+            ),
+          )
+        : null;
+
+      const archiveTreeRow = (item) =>
+        h(
+          "div",
+          { className: "inq-archive-item", key: item.id },
+          h(
+            "div",
+            { className: "inq-archive-item-copy" },
+            h("span", { className: "inq-archive-item-title" }, item.title),
+            h(
+              "span",
+              { className: "inq-archive-item-meta" },
+              `${item.nodeCount} ${item.nodeCount === 1 ? tr("nodeUnit") : tr("nodesUnit")}`,
+            ),
+          ),
+          h(
+            "div",
+            { className: "inq-archive-item-actions" },
+            h(
+              "button",
+              {
+                type: "button",
+                className: "inq-btn inq-btn-small",
+                disabled: busy !== null,
+                onClick: async () => {
+                  const ok = await runTreeAction("restore-tree", item.id);
+                  if (ok) setOrganizeOpen(false);
+                },
+              },
+              tr("restore"),
+            ),
+            h(
+              "button",
+              {
+                type: "button",
+                className: "inq-btn inq-btn-small inq-btn-danger",
+                disabled: busy !== null,
+                onClick: () => {
+                  setActionError(null);
+                  setDeleteTarget({
+                    kind: "tree",
+                    treeId: item.id,
+                    label: item.title,
+                  });
+                },
+              },
+              tr("deleteAction"),
+            ),
+          ),
+        );
+
+      const archiveBranchRow = (node) =>
+        h(
+          "div",
+          { className: "inq-archive-item", key: node.id },
+          h(
+            "div",
+            { className: "inq-archive-item-copy" },
+            h(
+              "span",
+              { className: "inq-archive-item-title" },
+              h("strong", null, node.term),
+              " · ",
+              node.question,
+            ),
+            h(
+              "span",
+              { className: "inq-archive-item-meta" },
+              `${subtreeNodeCount(tree, node.id)} ${
+                subtreeNodeCount(tree, node.id) === 1 ? tr("nodeUnit") : tr("nodesUnit")
+              }`,
+            ),
+          ),
+          h(
+            "div",
+            { className: "inq-archive-item-actions" },
+            h(
+              "button",
+              {
+                type: "button",
+                className: "inq-btn inq-btn-small",
+                disabled: busy !== null,
+                onClick: async () => {
+                  const ok = await runNodeAction("restore-node", node.id, node.parentId);
+                  if (ok) setOrganizeOpen(false);
+                },
+              },
+              tr("restore"),
+            ),
+            h(
+              "button",
+              {
+                type: "button",
+                className: "inq-btn inq-btn-small inq-btn-danger",
+                disabled: busy !== null,
+                onClick: () => {
+                  setActionError(null);
+                  setDeleteTarget({
+                    kind: "node",
+                    treeId: tree.id,
+                    nodeId: node.id,
+                    parentId: node.parentId,
+                    label: node.question,
+                    count: subtreeNodeCount(tree, node.id),
+                  });
+                },
+              },
+              tr("deleteAction"),
+            ),
+          ),
+        );
+
+      const organizeDialog = organizeOpen
+        ? h(
+            "div",
+            {
+              className: "inq-overlay",
+              "data-inquiry-organize-dialog": "",
+              onMouseDown: (event) => {
+                if (event.target === event.currentTarget && !busy) setOrganizeOpen(false);
+              },
+            },
+            h(
+              "div",
+              {
+                className: "inq-dialog",
+                role: "dialog",
+                "aria-modal": "true",
+                "aria-label": tr("organizeTitle"),
+              },
+              h(
+                "div",
+                { className: "inq-dialog-head" },
+                h("h2", { className: "inq-dialog-title" }, tr("organizeTitle")),
+                closeDialogButton(() => {
+                  if (!busy) setOrganizeOpen(false);
+                }),
+              ),
+              h("p", { className: "inq-dialog-sub" }, tr("organizeSub")),
+              dialogError,
+              hasTree && !draftNew
+                ? h(
+                    "section",
+                    { className: "inq-manage-section inq-manage-first" },
+                    h("div", { className: "inq-manage-section-title" }, tr("currentTreeLabel")),
+                    h("p", { className: "inq-manage-tree-title" }, tree.title),
+                    h(
+                      "div",
+                      { className: "inq-dialog-actions inq-dialog-actions-left" },
+                      h(
+                        "button",
+                        {
+                          type: "button",
+                          className: "inq-btn",
+                          disabled: busy !== null,
+                          onClick: async () => {
+                            await runTreeAction("archive-tree", tree.id);
+                          },
+                        },
+                        busy === "manage" ? tr("working") : tr("archiveTree"),
+                      ),
+                      h(
+                        "button",
+                        {
+                          type: "button",
+                          className: "inq-btn inq-btn-danger",
+                          disabled: busy !== null,
+                          onClick: () => {
+                            setActionError(null);
+                            setDeleteTarget({ kind: "tree", treeId: tree.id, label: tree.title });
+                          },
+                        },
+                        tr("deleteTree"),
+                      ),
+                    ),
+                  )
+                : null,
+              archivedCount > 0
+                ? h(
+                    "section",
+                    { className: "inq-manage-section" },
+                    h(
+                      "h3",
+                      { className: "inq-manage-section-title" },
+                      tr("archivedTitle"),
+                    ),
+                    archivedTrees.length > 0
+                      ? h(
+                          "div",
+                          { className: "inq-archive-group" },
+                          h(
+                            "div",
+                            { className: "inq-manage-section-title" },
+                            tr("archivedTreesLabel"),
+                          ),
+                          h(
+                            "div",
+                            { className: "inq-archive-list" },
+                            archivedTrees.map(archiveTreeRow),
+                          ),
+                        )
+                      : null,
+                    archivedBranches.length > 0
+                      ? h(
+                          "div",
+                          { className: "inq-archive-group" },
+                          h(
+                            "div",
+                            { className: "inq-manage-section-title" },
+                            tr("archivedBranchesLabel"),
+                          ),
+                          h(
+                            "div",
+                            { className: "inq-archive-list" },
+                            archivedBranches.map(archiveBranchRow),
+                          ),
+                        )
+                      : null,
+                  )
+                : h("p", { className: "inq-manage-empty" }, tr("archivedEmpty")),
+              h("p", { className: "inq-manage-note" }, tr("archiveNote")),
+              h(
+                "div",
+                { className: "inq-dialog-actions inq-dialog-actions-end" },
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "inq-btn",
+                    disabled: busy !== null,
+                    onClick: () => setOrganizeOpen(false),
+                  },
+                  tr("closeDialog"),
+                ),
+              ),
+            ),
+          )
+        : null;
+
+      const deleteDialog = deleteTarget
+        ? h(
+            "div",
+            {
+              className: "inq-overlay inq-overlay-confirm",
+              "data-inquiry-delete-dialog": "",
+              onMouseDown: (event) => {
+                if (event.target === event.currentTarget && !busy) setDeleteTarget(null);
+              },
+            },
+            h(
+              "div",
+              {
+                className: "inq-dialog",
+                role: "alertdialog",
+                "aria-modal": "true",
+                "aria-label": tr(
+                  deleteTarget.kind === "tree" ? "deleteTreeTitle" : "deleteBranchTitle",
+                ),
+              },
+              h(
+                "div",
+                { className: "inq-dialog-head" },
+                h(
+                  "h2",
+                  { className: "inq-dialog-title" },
+                  tr(deleteTarget.kind === "tree" ? "deleteTreeTitle" : "deleteBranchTitle"),
+                ),
+                closeDialogButton(() => {
+                  if (!busy) setDeleteTarget(null);
+                }),
+              ),
+              h("p", { className: "inq-dialog-target" }, deleteTarget.label),
+              h(
+                "p",
+                { className: "inq-dialog-sub" },
+                tr(deleteTarget.kind === "tree" ? "deleteTreeBody" : "deleteBranchBody"),
+              ),
+              dialogError,
+              h(
+                "div",
+                { className: "inq-dialog-actions" },
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "inq-btn",
+                    disabled: busy !== null,
+                    onClick: () => setDeleteTarget(null),
+                  },
+                  tr("cancel"),
+                ),
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "inq-btn inq-btn-danger inq-btn-danger-solid",
+                    disabled: busy !== null,
+                    onClick: async () => {
+                      const target = deleteTarget;
+                      if (!target) return;
+                      const ok =
+                        target.kind === "tree"
+                          ? await runTreeAction("delete-tree", target.treeId)
+                          : await runNodeAction("delete-node", target.nodeId, target.parentId);
+                      if (ok) {
+                        setDeleteTarget(null);
+                        setBranchManageId(null);
+                      }
+                    },
+                  },
+                  busy === "manage"
+                    ? tr("working")
+                    : tr(
+                        deleteTarget.kind === "tree"
+                          ? "deleteTreeConfirm"
+                          : "deleteBranchConfirm",
+                      ),
+                ),
+              ),
+            ),
+          )
+        : null;
+
       return h(
         React.Fragment,
         null,
@@ -2013,7 +3078,8 @@ window.__ModuleLoader__.load({
           {
             className: "inq-theme-root",
             "data-inq-theme": activeTheme.id,
-            style: themeScopeStyle(activeTheme),
+            "data-inq-mode": activeMode,
+            style: themeScopeStyle(activeTheme, activeMode),
           },
           h(
             "section",
@@ -2022,10 +3088,14 @@ window.__ModuleLoader__.load({
               role: "region",
               "aria-label": tr("dialogAria"),
               "data-inquiry-panel": "",
-              style: panelThemeStyle(activeTheme),
+              "data-inq-mode": activeMode,
+              style: panelThemeStyle(activeTheme, activeMode),
             },
             header,
             themePicker,
+            branchDialog,
+            organizeDialog,
+            deleteDialog,
             h(
               "div",
               { className: `inq-body${showOnboarding && !hasTree ? " inq-body-onboarding" : ""}` },
@@ -2039,7 +3109,7 @@ window.__ModuleLoader__.load({
 
     function InquiryLauncher(props) {
       const tr = makeTranslator(props.t);
-      const [activeTheme] = useInquiryTheme();
+      const [activeTheme, , activeMode] = useInquiryTheme();
       return h(
         React.Fragment,
         null,
@@ -2057,6 +3127,9 @@ window.__ModuleLoader__.load({
             {
               type: "button",
               className: "inq-launcher",
+              "data-inq-themed": activeTheme.accent ? "true" : undefined,
+              "data-inq-mode": activeMode,
+              style: launcherModeStyle(activeMode),
               title: tr("launcherHint"),
               "data-inquiry-launcher": "",
               onClick: () => props.onOpen(),
@@ -2069,14 +3142,115 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function InquiryHeroLauncher(props) {
+      const tr = makeTranslator(props.t);
+      const [activeTheme, , activeMode] = useInquiryTheme();
+      return h(
+        React.Fragment,
+        null,
+        h("style", null, CSS),
+        h(
+          "button",
+          {
+            type: "button",
+            className: "inq-launcher inq-hero-launcher",
+            title: tr("launcherHint"),
+            "aria-label": tr("launcherHint"),
+            "data-inq-themed": activeTheme.accent ? "true" : undefined,
+            "data-inq-theme": activeTheme.id,
+            "data-inq-mode": activeMode,
+            "data-inquiry-hero-launcher": "",
+            style: {
+              ...(activeTheme.accent ? { "--inq-accent": activeTheme.accent } : {}),
+              ...(launcherModeStyle(activeMode) ?? {}),
+            },
+            onClick: () => props.onOpen(),
+          },
+          h(Icon, { name: "branch", size: 15, strokeWidth: 1.9 }),
+          h("span", null, tr("launcher")),
+          h(Icon, { name: "arrowUpRight", size: 11, strokeWidth: 1.7 }),
+        ),
+      );
+    }
+
+    const CODE_SYNTAX_PALETTES = {
+      light: {
+        keyword: "#cf222e",
+        title: "#8250df",
+        string: "#0a3069",
+        number: "#0550ae",
+        comment: "#6e7781",
+        type: "#953800",
+        name: "#116329",
+        attr: "#0550ae",
+        meta: "#8250df",
+        addition: "#116329",
+        additionBg: "rgba(46, 160, 67, 0.12)",
+        deletion: "#82071e",
+        deletionBg: "rgba(248, 81, 73, 0.12)",
+      },
+      dark: {
+        keyword: "#ff7b72",
+        title: "#d2a8ff",
+        string: "#a5d6ff",
+        number: "#79c0ff",
+        comment: "#8b949e",
+        type: "#ffa657",
+        name: "#7ee787",
+        attr: "#79c0ff",
+        meta: "#d2a8ff",
+        addition: "#aff5b4",
+        additionBg: "rgba(46, 160, 67, 0.15)",
+        deletion: "#ffdcd7",
+        deletionBg: "rgba(248, 81, 73, 0.15)",
+      },
+    };
+    function codeSyntaxVars(palette) {
+      return [
+        `--inq-code-keyword:${palette.keyword}`,
+        `--inq-code-title:${palette.title}`,
+        `--inq-code-string:${palette.string}`,
+        `--inq-code-number:${palette.number}`,
+        `--inq-code-comment:${palette.comment}`,
+        `--inq-code-type:${palette.type}`,
+        `--inq-code-name:${palette.name}`,
+        `--inq-code-attr:${palette.attr}`,
+        `--inq-code-meta:${palette.meta}`,
+        `--inq-code-addition:${palette.addition}`,
+        `--inq-code-addition-bg:${palette.additionBg}`,
+        `--inq-code-deletion:${palette.deletion}`,
+        `--inq-code-deletion-bg:${palette.deletionBg}`,
+      ].join(";");
+    }
+    const CODE_SYNTAX_CSS = `
+.inq-code-block{${codeSyntaxVars(CODE_SYNTAX_PALETTES.light)}}
+.inq-theme-root[data-inq-mode="dark"] .inq-code-block,
+body[data-ds-dark-theme] .inq-theme-root[data-inq-mode="auto"] .inq-code-block{${codeSyntaxVars(CODE_SYNTAX_PALETTES.dark)}}
+.inq-code-block .hljs-keyword,.inq-code-block .hljs-selector-tag,.inq-code-block .hljs-literal,.inq-code-block .hljs-doctag{color:var(--inq-code-keyword)}
+.inq-code-block .hljs-title,.inq-code-block .hljs-section,.inq-code-block .hljs-selector-id{color:var(--inq-code-title)}
+.inq-code-block .hljs-string,.inq-code-block .hljs-regexp{color:var(--inq-code-string)}
+.inq-code-block .hljs-number,.inq-code-block .hljs-symbol,.inq-code-block .hljs-bullet{color:var(--inq-code-number)}
+.inq-code-block .hljs-comment,.inq-code-block .hljs-quote{color:var(--inq-code-comment);font-style:italic}
+.inq-code-block .hljs-type,.inq-code-block .hljs-built_in,.inq-code-block .hljs-builtin-name{color:var(--inq-code-type)}
+.inq-code-block .hljs-name,.inq-code-block .hljs-selector-class,.inq-code-block .hljs-selector-pseudo,.inq-code-block .hljs-selector-attr{color:var(--inq-code-name)}
+.inq-code-block .hljs-attr,.inq-code-block .hljs-attribute,.inq-code-block .hljs-variable,.inq-code-block .hljs-template-variable,.inq-code-block .hljs-property{color:var(--inq-code-attr)}
+.inq-code-block .hljs-meta{color:var(--inq-code-meta)}
+.inq-code-block .hljs-addition{color:var(--inq-code-addition);background:var(--inq-code-addition-bg)}
+.inq-code-block .hljs-deletion{color:var(--inq-code-deletion);background:var(--inq-code-deletion-bg)}
+.inq-code-block .hljs-link{text-decoration:underline}
+.inq-code-block .hljs-emphasis{font-style:italic}
+.inq-code-block .hljs-strong{font-weight:650}
+`;
+
     const CSS = `
-.inq-dock{display:flex;align-items:center;justify-content:flex-end;width:100%;padding:2px 2px 0;box-sizing:border-box}
+.inq-dock{display:flex;align-items:center;justify-content:flex-end;flex:0 1 auto;width:auto;max-width:100%;min-width:0;padding:0;box-sizing:border-box}
 .inq-dock *,.inq-panel *{box-sizing:border-box}
-.inq-launcher{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px 0 9px;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;font-weight:500;line-height:1;cursor:pointer;transition:border-color .16s ease,background .16s ease,color .16s ease,transform .16s ease}
+.inq-launcher{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;gap:5px;height:25px;padding:0 8px 0 7px;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font:inherit;font-size:11.5px;font-weight:500;line-height:1;cursor:pointer;transition:border-color .16s ease,background .16s ease,color .16s ease,transform .16s ease}
 .inq-launcher:hover{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 55%,var(--dsw-alias-border-l1));background:color-mix(in srgb,var(--dsw-alias-brand-primary) 8%,var(--dsw-alias-bg-layer-1));color:var(--dsw-alias-label-primary)}
 .inq-launcher:active{transform:translateY(1px)}
-.inq-dock[data-inq-themed="true"] .inq-launcher{border-color:color-mix(in srgb,var(--inq-accent) 38%,var(--dsw-alias-border-l1));background:color-mix(in srgb,var(--inq-accent) 10%,var(--dsw-alias-bg-layer-1));color:color-mix(in srgb,var(--inq-accent) 68%,var(--dsw-alias-label-primary))}
-.inq-dock[data-inq-themed="true"] .inq-launcher:hover{border-color:var(--inq-accent);background:color-mix(in srgb,var(--inq-accent) 17%,var(--dsw-alias-bg-layer-1));color:var(--dsw-alias-label-primary)}
+.inq-launcher[data-inq-themed="true"]{border-color:color-mix(in srgb,var(--inq-accent) 38%,var(--dsw-alias-border-l1));background:color-mix(in srgb,var(--inq-accent) 10%,var(--dsw-alias-bg-layer-1));color:color-mix(in srgb,var(--inq-accent) 68%,var(--dsw-alias-label-primary))}
+.inq-launcher[data-inq-themed="true"]:hover{border-color:var(--inq-accent);background:color-mix(in srgb,var(--inq-accent) 17%,var(--dsw-alias-bg-layer-1));color:var(--dsw-alias-label-primary)}
+.inq-hero-launcher{flex:0 0 auto;height:28px;padding:0 9px;font-size:12px}
 .inq-theme-root{display:flex;flex:1 1 auto;width:100%;height:100%;min-width:0;min-height:0}
 .inq-panel{position:relative;width:100%;height:100%;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);overflow:hidden;font-family:inherit;isolation:isolate;container-type:inline-size;container-name:inq-panel;animation:inq-fade .18s ease-out}
 .inq-panel button,.inq-panel input,.inq-panel textarea,.inq-panel select{font-family:inherit}
@@ -2093,10 +3267,28 @@ window.__ModuleLoader__.load({
 .inq-theme-trigger{color:var(--dsw-alias-label-secondary)}
 .inq-theme-trigger[data-active="true"]{color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,transparent)}
 .inq-theme-trigger[aria-expanded="true"]{color:var(--dsw-alias-label-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 13%,transparent)}
-.inq-theme-pop{position:absolute;top:54px;right:12px;z-index:12;width:300px;max-width:calc(100% - 16px);padding:13px 13px 11px;border:1px solid var(--dsw-alias-border-l2);border-radius:14px;background:var(--dsw-alias-bg-overlay);box-shadow:0 18px 46px color-mix(in srgb,var(--dsw-alias-state-idle-primary) 42%,transparent),0 2px 8px color-mix(in srgb,var(--dsw-alias-state-idle-primary) 20%,transparent);animation:inq-rise .18s ease-out}
+.inq-organize-trigger{position:relative}
+.inq-count-badge{position:absolute;top:1px;right:0;min-width:14px;height:14px;padding:0 3px;border-radius:999px;background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-bg-base);font-size:9px;font-weight:700;line-height:14px;text-align:center;pointer-events:none}
+.inq-theme-pop{position:absolute;top:54px;right:12px;z-index:12;width:300px;max-width:calc(100% - 16px);max-height:calc(100% - 68px);overflow:auto;padding:13px 13px 11px;border:1px solid var(--dsw-alias-border-l2);border-radius:14px;background:var(--dsw-alias-bg-overlay);box-shadow:0 18px 46px color-mix(in srgb,var(--dsw-alias-state-idle-primary) 42%,transparent),0 2px 8px color-mix(in srgb,var(--dsw-alias-state-idle-primary) 20%,transparent);animation:inq-rise .18s ease-out}
 .inq-theme-pop-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
 .inq-theme-title{margin:4px 0 0;font-size:15px;font-weight:670;line-height:1.35;color:var(--dsw-alias-label-primary)}
 .inq-theme-sub{margin:5px 0 11px;font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-secondary)}
+.inq-appearance-block{margin:0 0 11px}
+.inq-appearance-label{font-size:11px;line-height:1.4;font-weight:620;color:var(--dsw-alias-label-secondary)}
+.inq-appearance-hint{margin-top:2px;font-size:10.5px;line-height:1.5;color:var(--dsw-alias-label-secondary)}
+.inq-mode-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin-top:5px;padding:3px;border:1px solid var(--dsw-alias-border-l1);border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 55%,transparent)}
+.inq-mode-option{appearance:none;-webkit-appearance:none;min-width:0;min-height:25px;padding:3px 4px;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:10.5px;line-height:1.3;white-space:nowrap;cursor:pointer;transition:background .15s ease,color .15s ease}
+.inq-mode-option:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 8%,transparent);color:var(--dsw-alias-label-primary)}
+.inq-mode-option[aria-pressed="true"]{background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-bg-base);font-weight:620}
+.inq-highlight-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px;padding:8px 9px;border:1px solid var(--dsw-alias-border-l1);border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 42%,transparent)}
+.inq-highlight-copy{min-width:0}
+.inq-switch{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;padding:2px;border:0;border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:10px;line-height:1;cursor:pointer}
+.inq-switch-track{position:relative;display:inline-block;width:28px;height:16px;flex:0 0 auto;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-secondary) 22%,transparent);transition:background .15s ease,border-color .15s ease}
+.inq-switch-thumb{position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--dsw-alias-label-primary);transition:transform .15s ease}
+.inq-switch[aria-checked="true"]{color:var(--dsw-alias-label-primary)}
+.inq-switch[aria-checked="true"] .inq-switch-track{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary)}
+.inq-switch[aria-checked="true"] .inq-switch-thumb{background:var(--dsw-alias-bg-base);transform:translateX(12px)}
+.inq-switch-state{min-width:13px;text-align:left}
 .inq-theme-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 .inq-theme-option{appearance:none;-webkit-appearance:none;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;padding:9px 3px 7px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;line-height:1.3;cursor:pointer;transition:background .15s ease,border-color .15s ease,color .15s ease}
 .inq-theme-option:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 8%,transparent);color:var(--dsw-alias-label-primary)}
@@ -2124,6 +3316,11 @@ window.__ModuleLoader__.load({
 .inq-tree-scroll{flex:1;min-height:0;overflow:auto;padding:5px 10px 18px 12px;scrollbar-width:thin;scrollbar-color:var(--dsw-alias-border-l2) transparent}
 .inq-branch-tree,.inq-children{list-style:none;margin:0;padding:0}
 .inq-tree-li{position:relative}
+.inq-tree-row{display:flex;align-items:flex-start;gap:1px;min-width:0}
+.inq-tree-row .inq-tree-node{width:auto;flex:1 1 auto;min-width:0}
+.inq-node-more{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:25px;height:28px;margin-top:1px;padding:0;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;opacity:.68;transition:background .15s ease,color .15s ease,opacity .15s ease}
+.inq-node-more:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-brand-primary) 9%,transparent);color:var(--dsw-alias-label-primary);opacity:1}
+.inq-node-more:focus-visible{opacity:1}
 .inq-children{margin:3px 0 1px 10px;padding-left:13px;border-left:1px solid var(--dsw-alias-border-l2);display:flex;flex-direction:column;gap:3px}
 .inq-tree-node{appearance:none;-webkit-appearance:none;display:flex;align-items:flex-start;gap:7px;width:100%;padding:7px 8px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--dsw-alias-label-secondary);text-align:left;cursor:pointer;line-height:1.45;transition:background .15s ease,border-color .15s ease,color .15s ease}
 .inq-tree-node:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 7%,transparent);color:var(--dsw-alias-label-primary)}
@@ -2134,6 +3331,8 @@ window.__ModuleLoader__.load({
 .inq-node-kicker{font-size:10.5px;line-height:1.4;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.9}
 .inq-node-title{font-size:12.5px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .inq-side-foot{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:10px 16px;border-top:1px solid var(--dsw-alias-border-l1);font-size:11.5px;color:var(--dsw-alias-label-secondary)}
+.inq-side-archived{appearance:none;-webkit-appearance:none;margin-left:auto;padding:2px 5px;border:0;border-radius:5px;background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-size:11px;line-height:1.4;cursor:pointer}
+.inq-side-archived:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-brand-primary) 9%,transparent)}
 .inq-main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--dsw-alias-bg-base)}
 .inq-reader{flex:1;min-height:0;overflow:auto;scroll-behavior:smooth;scrollbar-width:thin;scrollbar-color:var(--dsw-alias-border-l2) transparent}
 .inq-reader-scroll{padding:19px 25px 32px}
@@ -2155,6 +3354,12 @@ window.__ModuleLoader__.load({
 .inq-math-display .katex{font-size:1.13em;color:inherit}
 .inq-math-source{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.93em;overflow-wrap:anywhere;white-space:pre-wrap}
 .inq-math-source-display{display:block;margin:10px 0;padding:9px 11px;white-space:pre-wrap;overflow-x:auto}
+.inq-code-block{margin:12px 0;border:1px solid color-mix(in srgb,var(--dsw-alias-border-l1) 68%,var(--dsw-alias-border-l2));border-radius:11px;overflow:hidden;background:color-mix(in srgb,var(--dsw-alias-bg-layer-2) 56%,var(--dsw-alias-bg-base));white-space:normal}
+.inq-code-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:25px;padding:4px 11px;border-bottom:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary);font-size:10px;line-height:1.4;letter-spacing:.05em;text-transform:uppercase}
+.inq-code-lang{font-weight:660}
+.inq-code-pre{margin:0;padding:11px 12px 12px;overflow-x:auto;border:0;border-radius:0;background:transparent;color:var(--dsw-alias-label-primary);font-family:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace);font-size:12px;line-height:1.62;white-space:pre;tab-size:2;scrollbar-width:thin;scrollbar-color:var(--dsw-alias-border-l2) transparent}
+.inq-code-pre code{display:block;font:inherit;white-space:inherit;background:transparent}
+${CODE_SYNTAX_CSS}
 .inq-term{appearance:none;-webkit-appearance:none;display:inline;margin:0 1px;padding:1px 5px 2px;border:0;border-radius:5px;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,transparent);color:var(--dsw-alias-brand-primary);font:inherit;font-weight:640;line-height:inherit;text-decoration:underline;text-decoration-style:dotted;text-decoration-thickness:1px;text-underline-offset:2px;white-space:normal;cursor:pointer;box-decoration-break:clone;-webkit-box-decoration-break:clone;transition:background .15s ease,box-shadow .15s ease}
 .inq-term:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-brand-primary) 21%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--dsw-alias-brand-primary) 27%,transparent)}
 .inq-term:disabled{cursor:wait;opacity:.78}
@@ -2232,6 +3437,33 @@ window.__ModuleLoader__.load({
 .inq-skeleton span{display:block;height:10px;border-radius:99px;background:color-mix(in srgb,var(--dsw-alias-label-secondary) 16%,transparent);animation:inq-pulse 1.6s ease-in-out infinite}
 .inq-skeleton .inq-skeleton-gap{margin-top:8px}
 .inq-body-onboarding .inq-side{display:none}
+.inq-overlay{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:18px;background:color-mix(in srgb,var(--dsw-alias-state-idle-primary) 58%,transparent);animation:inq-fade .14s ease-out}
+.inq-overlay-confirm{z-index:46;background:color-mix(in srgb,var(--dsw-alias-state-idle-primary) 72%,transparent)}
+.inq-dialog{width:min(450px,100%);max-height:calc(100% - 12px);overflow:auto;padding:18px;border:1px solid var(--dsw-alias-border-l2);border-radius:16px;background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);box-shadow:0 20px 55px color-mix(in srgb,var(--dsw-alias-state-idle-primary) 55%,transparent),0 2px 8px color-mix(in srgb,var(--dsw-alias-state-idle-primary) 24%,transparent);animation:inq-rise .18s ease-out}
+.inq-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.inq-dialog-title{margin:0;font-size:16.5px;line-height:1.4;font-weight:670;color:var(--dsw-alias-label-primary)}
+.inq-dialog-sub{margin:8px 0 0;font-size:12px;line-height:1.65;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
+.inq-dialog-target{margin:10px 0 0;padding:8px 10px;border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 70%,transparent);font-size:12px;line-height:1.6;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}
+.inq-dialog-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:16px}
+.inq-dialog-actions-left{justify-content:flex-start;margin-top:10px}
+.inq-dialog-actions-end{margin-top:14px}
+.inq-manage-section{margin-top:15px;padding-top:13px;border-top:1px solid var(--dsw-alias-border-l1)}
+.inq-manage-first{margin-top:16px}
+.inq-manage-section-title{margin:0 0 6px;font-size:10.5px;line-height:1.4;font-weight:660;letter-spacing:.04em;text-transform:uppercase;color:var(--dsw-alias-label-secondary)}
+.inq-manage-tree-title{margin:0;font-size:13px;line-height:1.55;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}
+.inq-archive-group+.inq-archive-group{margin-top:11px}
+.inq-archive-list{display:flex;flex-direction:column;gap:6px}
+.inq-archive-item{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:8px 9px;border:1px solid var(--dsw-alias-border-l1);border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 52%,transparent)}
+.inq-archive-item-copy{min-width:0;display:flex;flex-direction:column;gap:2px}
+.inq-archive-item-title{font-size:12px;line-height:1.55;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}
+.inq-archive-item-meta{font-size:10.5px;line-height:1.4;color:var(--dsw-alias-label-secondary)}
+.inq-archive-item-actions{display:flex;align-items:center;flex:0 0 auto;gap:4px}
+.inq-manage-empty{margin:14px 0 0;padding-top:13px;border-top:1px solid var(--dsw-alias-border-l1);font-size:12px;line-height:1.55;color:var(--dsw-alias-label-secondary)}
+.inq-manage-note{margin:13px 0 0;font-size:11px;line-height:1.6;color:var(--dsw-alias-label-secondary)}
+.inq-btn-danger{color:var(--dsw-alias-state-error-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 38%,var(--dsw-alias-border-l1));background:transparent}
+.inq-btn-danger:hover:not(:disabled){border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 70%,var(--dsw-alias-border-l1));background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 9%,transparent);color:var(--dsw-alias-state-error-primary)}
+.inq-btn-danger-solid{background:var(--dsw-alias-state-error-primary);border-color:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-bg-base);font-weight:620}
+.inq-btn-danger-solid:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 85%,var(--dsw-alias-label-primary));border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 85%,var(--dsw-alias-label-primary));color:var(--dsw-alias-bg-base)}
 @keyframes inq-rise{from{opacity:0;transform:translateY(7px) scale(.994)}to{opacity:1;transform:none}}
 @keyframes inq-fade{from{opacity:0}to{opacity:1}}
 @keyframes inq-spin{to{transform:rotate(360deg)}}
@@ -2269,6 +3501,14 @@ window.__ModuleLoader__.load({
   .inq-reader-scroll{padding:14px 13px 22px}
   .inq-theme-pop{top:48px;right:8px}
 }
+@container inq-panel (max-width:420px){
+  .inq-header{gap:5px;padding:8px 8px}
+  .inq-brand{gap:5px}
+  .inq-brand-copy{display:none}
+  .inq-header-actions{gap:5px}
+  .inq-select{max-width:112px;min-width:58px}
+  .inq-theme-pop{top:44px;right:6px}
+}
 @media (prefers-reduced-motion:reduce){
   .inq-panel,.inq-composer,.inq-spinner,.inq-growing-art,.inq-skeleton span{animation:none}
   .inq-reader{scroll-behavior:auto}
@@ -2279,6 +3519,13 @@ window.__ModuleLoader__.load({
       inject: ["slots", "locale", "sidebarRight", "sidebarRightTabs"],
       apply(ctx) {
         const tabT = ctx.locale.bind(NS);
+        const openTree = () => {
+          try {
+            ctx.sidebarRight.openTab(TAB_KIND);
+          } catch (error) {
+            console.error("[inquiry-tree] could not open sidebar tab", error);
+          }
+        };
         ctx.effect(
           () => ctx.locale.register(NS, { zh, en }),
           "inquiry-tree: dictionaries",
@@ -2327,17 +3574,30 @@ window.__ModuleLoader__.load({
                 (props) =>
                   h(InquiryLauncher, {
                     ...props,
-                    onOpen: () => {
-                      try {
-                        ctx.sidebarRight.openTab(TAB_KIND);
-                      } catch (error) {
-                        console.error("[inquiry-tree] could not open sidebar tab", error);
-                      }
-                    },
+                    onOpen: openTree,
                   }),
               ),
             ),
           "inquiry-tree: launcher",
+        );
+        ctx.effect(
+          () =>
+            ctx.slots.inject("conversation.hero.options", () =>
+              ctx.slots.register(
+                {
+                  name: "conversation.hero.options",
+                  id: "inquiry-tree-hero-launcher",
+                  order: 20,
+                  locale: NS,
+                },
+                (props) =>
+                  h(InquiryHeroLauncher, {
+                    ...props,
+                    onOpen: openTree,
+                  }),
+              ),
+            ),
+          "inquiry-tree: new-session launcher",
         );
       },
     };
